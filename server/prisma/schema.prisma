@@ -1,0 +1,194 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+enum KycStatus {
+  NOT_SUBMITTED
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  RESUBMISSION_REQUIRED
+  SUSPENDED
+}
+
+enum LoginOutcome {
+  SUCCESS
+  FAILURE
+}
+
+model User {
+  id                 String                  @id @default(uuid()) @db.Uuid
+  uid                String                  @unique @db.VarChar(16)
+  username           String                  @unique @db.VarChar(24)
+  email              String                  @unique @db.VarChar(320)
+  mobileNumber       String?                 @unique @db.VarChar(32)
+  passwordHash       String                  @db.VarChar(255)
+  termsAcceptedAt    DateTime                @default(now())
+  termsVersion       String                  @default("v1") @db.VarChar(32)
+  emailVerifiedAt    DateTime?
+  phoneVerifiedAt    DateTime?
+  accountStatus      AccountStatus           @default(ACTIVE)
+  failedLoginCount   Int                     @default(0)
+  lockedUntil        DateTime?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  profile            UserProfile?
+  sessions           UserSession[]
+  emailTokens        EmailVerificationToken[]
+  passwordTokens     PasswordResetToken[]
+  referralCode       ReferralCode?
+  referralsAsAncestor ReferralRelationship[] @relation("ReferralAncestor")
+  referralsAsChild   ReferralRelationship[]  @relation("ReferralDescendant")
+  securitySettings   UserSecuritySettings?
+  loginHistory       LoginHistory[]
+  auditAsActor       AuditLog[]              @relation("AuditActor")
+  auditAsSubject     AuditLog[]              @relation("AuditSubject")
+  kycApplications    KycApplication[]
+
+  @@index([accountStatus, createdAt])
+  @@map("tradex_users")
+}
+
+model UserProfile {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @unique @db.Uuid
+  fullName          String    @db.VarChar(120)
+  country           String    @db.VarChar(80)
+  profilePictureUrl String?   @db.VarChar(2048)
+  kycStatus         KycStatus @default(NOT_SUBMITTED)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("tradex_user_profiles")
+}
+
+model UserSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String    @unique @db.Char(64)
+  userAgent        String?   @db.VarChar(512)
+  ipAddress        String?   @db.VarChar(64)
+  createdAt        DateTime  @default(now())
+  lastUsedAt       DateTime  @default(now())
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@map("tradex_user_sessions")
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique @db.Char(64)
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("tradex_email_verification_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique @db.Char(64)
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("tradex_password_reset_tokens")
+}
+
+model ReferralCode {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  code      String   @unique @db.VarChar(20)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("tradex_referral_codes")
+}
+
+model ReferralRelationship {
+  id              String   @id @default(uuid()) @db.Uuid
+  ancestorUserId  String   @db.Uuid
+  descendantUserId String   @db.Uuid
+  level           Int      @db.SmallInt
+  createdAt       DateTime @default(now())
+  ancestor        User     @relation("ReferralAncestor", fields: [ancestorUserId], references: [id], onDelete: Restrict)
+  descendant      User     @relation("ReferralDescendant", fields: [descendantUserId], references: [id], onDelete: Cascade)
+
+  @@unique([ancestorUserId, descendantUserId])
+  @@unique([descendantUserId, level])
+  @@index([ancestorUserId, level, createdAt])
+  @@map("tradex_referral_relationships")
+}
+
+model LoginHistory {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String?      @db.Uuid
+  occurredAt DateTime    @default(now())
+  ipAddress String?      @db.VarChar(64)
+  userAgent String?      @db.VarChar(512)
+  outcome   LoginOutcome
+  user      User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, occurredAt(sort: Desc)])
+  @@map("tradex_login_history")
+}
+
+model UserSecuritySettings {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @unique @db.Uuid
+  twoFactorEnabled Boolean  @default(false)
+  loginAlerts      Boolean  @default(true)
+  updatedAt        DateTime @updatedAt
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("tradex_user_security_settings")
+}
+
+model AuditLog {
+  id            String   @id @default(uuid()) @db.Uuid
+  actorId       String?  @db.Uuid
+  subjectUserId String?  @db.Uuid
+  action        String   @db.VarChar(100)
+  details       Json     @default("{}")
+  createdAt     DateTime @default(now())
+  actor         User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  subject       User?    @relation("AuditSubject", fields: [subjectUserId], references: [id], onDelete: SetNull)
+
+  @@index([subjectUserId, createdAt(sort: Desc)])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@map("tradex_audit_logs")
+}
+
+model KycApplication {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  status     KycStatus @default(PENDING)
+  submittedAt DateTime @default(now())
+  reviewedAt DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, submittedAt(sort: Desc)])
+  @@map("tradex_kyc_applications")
+}
