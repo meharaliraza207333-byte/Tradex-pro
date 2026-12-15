@@ -61,6 +61,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (publicRoutes.some((route) => pathname === route || pathname.startsWith(`${route}/`))) {
       return;
     }
+    if (document.cookie.split("; ").some((cookie) => cookie === "tx_demo=1")) {
+      queueMicrotask(() => {
+        setProfile(null);
+        setStatus("demo");
+      });
+      return;
+    }
 
     let active = true;
     apiRequest<AuthProfile>("/api/v1/users/me").then(({ data }) => {

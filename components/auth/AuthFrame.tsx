@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { DemoAccessButton } from "./DemoAccessButton";
 
 export function AuthFrame({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
@@ -12,6 +13,7 @@ export function AuthFrame({ title, subtitle, children }: { title: string; subtit
         <h1 className="text-2xl font-bold">{title}</h1>
         <p className="mb-6 mt-1 text-sm muted">{subtitle}</p>
         {children}
+        <DemoAccessButton />
       </section>
     </main>
   );

@@ -153,6 +153,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {logoutError && <p role="alert" className="px-3 py-2 text-xs text-[#f6465d]">{logoutError}</p>}
                     <button type="button" disabled={logoutBusy} onClick={handleLogout} className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm muted transition-colors hover:bg-[var(--elevated)] disabled:opacity-60"><LogOut size={15} />{logoutBusy ? "Signing out..." : "Sign out"}</button>
                   </>
+                  : authStatus === "demo"
+                    ? <button type="button" onClick={() => { document.cookie = "tx_demo=; Path=/; Max-Age=0; SameSite=Lax"; router.replace("/login"); router.refresh(); }} className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm muted transition-colors hover:bg-[var(--elevated)]"><LogOut size={15} />Exit demo mode</button>
                   : <Link href="/login" onClick={() => setPanel(null)} className="flex items-center gap-2 rounded px-3 py-2 text-sm accent"><User size={15} />Sign in</Link>}
               </div>}
             </div>

@@ -8,6 +8,9 @@ export function proxy(request: NextRequest) {
   if (publicRoutes.some((route) => pathname === route || pathname.startsWith(`${route}/`))) {
     return NextResponse.next();
   }
+  // This flag only permits browsing the sample-data UI. It is not an auth token
+  // and does not grant access to any API endpoint or user data.
+  if (request.cookies.get("tx_demo")?.value === "1") return NextResponse.next();
   if (!process.env.API_INTERNAL_URL && process.env.NODE_ENV !== "production") return NextResponse.next();
   if (request.cookies.has("tx_access") || request.cookies.has("tx_refresh")) return NextResponse.next();
 
