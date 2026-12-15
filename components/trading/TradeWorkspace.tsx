@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { BarChart3, ChevronDown, X } from "lucide-react";
+import { BarChart3, ChevronDown, WifiOff, X } from "lucide-react";
 import { CandlestickChart, type ChartCandle } from "@/components/trading/CandlestickChart";
 import { useLiveMarkets } from "@/components/markets/use-live-markets";
 
@@ -52,7 +52,7 @@ function TradeTerminal({ initialAsset }: { initialAsset: string }) {
         setCandleResult({ key: `${asset}USDT:${timeframe}`, candles: result.data.candles, unavailable: false, message: "" });
       })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted) setCandleResult({ key: `${asset}USDT:${timeframe}`, candles: [], unavailable: true, message: error instanceof Error ? error.message : "Could not load live candle data." });
+        if (!controller.signal.aborted) setCandleResult({ key: `${asset}USDT:${timeframe}`, candles: [], unavailable: true, message: marketDataErrorMessage(error) });
       });
     return () => controller.abort();
   }, [asset, timeframe, candleRetry]);
@@ -76,7 +76,22 @@ function TradeTerminal({ initialAsset }: { initialAsset: string }) {
       <section className="panel min-w-0 overflow-hidden rounded-sm">
         <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2"><div className="flex items-center gap-1 overflow-x-auto">{timeframes.map((item) => <button key={item} onClick={() => setTimeframe(item)} className={`rounded px-2 py-1 text-xs transition-colors ${timeframe === item ? "bg-[#f0b90b18] accent" : "muted hover:text-[var(--foreground)]"}`}>{item}</button>)}<span className="mx-1 h-4 w-px bg-[var(--border)]" /><BarChart3 size={14} className="muted" /><span className="text-xs muted">Binance Spot candlesticks</span></div><span className={`hidden text-[10px] sm:block ${health === "DATA_UNAVAILABLE" ? "negative" : "muted"}`}>{health === "DATA_UNAVAILABLE" ? "DATA UNAVAILABLE" : streamLive ? "LIVE KLINE STREAM" : candles.length ? "REST CANDLE SNAPSHOT" : "WAITING FOR DATA"}</span></div>
         {market && candles.length > 0 && <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--border)] px-3 py-2 text-[10px] muted"><span>O <b className="text-[var(--foreground)]">{formatPrice(candles[candles.length - 1].open)}</b></span><span>H <b className="positive">{formatPrice(candles[candles.length - 1].high)}</b></span><span>L <b className="negative">{formatPrice(candles[candles.length - 1].low)}</b></span><span>C <b className="text-[var(--foreground)]">{formatPrice(candles[candles.length - 1].close)}</b></span><span className="ml-auto">Interval <b className="text-[var(--foreground)]">{timeframe}</b></span></div>}
-        {chartUnavailable && !candles.length ? <div className="grid h-[300px] place-items-center p-6 text-center sm:h-[440px]"><div><p className="font-semibold negative">DATA UNAVAILABLE</p><p className="mt-2 max-w-lg text-xs leading-5 muted">{chartError}</p><button type="button" onClick={() => setCandleRetry((count) => count + 1)} className="mt-3 rounded border border-[var(--border)] px-3 py-1.5 text-xs hover:border-[var(--accent)]">Retry candles</button></div></div> : <CandlestickChart timeframe={timeframe} zoom={zoom} candles={candles} onZoom={setZoom} />}
+        {chartUnavailable && !candles.length ? (
+          <div className="relative grid h-[300px] place-items-center overflow-hidden p-5 sm:h-[440px]" role="status" aria-live="polite">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+              {[25, 50, 75].map((position) => <span key={`h-${position}`} className="absolute inset-x-0 border-t border-dashed border-[var(--border)]" style={{ top: `${position}%` }} />)}
+              {[25, 50, 75].map((position) => <span key={`v-${position}`} className="absolute inset-y-0 border-l border-dashed border-[var(--border)]" style={{ left: `${position}%` }} />)}
+            </div>
+            <div className="relative z-10 w-full max-w-md rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5 text-center shadow-xl sm:p-6">
+              <span className="mx-auto grid size-11 place-items-center rounded-full border border-[var(--negative)]/30 bg-[var(--negative)]/10 negative"><WifiOff size={19} /></span>
+              <p className="mt-3 text-[10px] font-bold tracking-[.14em] negative">LIVE FEED DISCONNECTED</p>
+              <h2 className="mt-1 text-base font-semibold">Candles aren’t available</h2>
+              <p className="mt-2 text-xs leading-5 muted">{chartError}</p>
+              <p className="mt-2 text-[10px] muted">Only verified Binance data is shown here. No sample candles are generated.</p>
+              <button type="button" onClick={() => setCandleRetry((count) => count + 1)} className="mt-4 rounded border border-[var(--border)] px-4 py-2 text-xs font-semibold transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]">Retry connection</button>
+            </div>
+          </div>
+        ) : <CandlestickChart timeframe={timeframe} zoom={zoom} candles={candles} onZoom={setZoom} />}
         {candles.length > 0 && <div className="border-t border-[var(--border)] px-3 py-2 text-[10px] muted">Live Binance Spot kline updates · informational only · not settlement evidence</div>}
       </section>
       <aside className="panel rounded-sm p-3"><div className="mb-3 flex items-center justify-between"><span className="text-sm font-bold">UP / DOWN demo</span><span className="text-[10px] negative">Trading disabled</span></div><div className="grid grid-cols-2 gap-1 rounded bg-[var(--surface)] p-1"><button type="button" aria-pressed={direction === "UP"} onClick={() => setDirection("UP")} className={`h-10 rounded text-sm font-bold transition-colors ${direction === "UP" ? "bg-[var(--positive)] text-[#0b0e11]" : "muted hover:text-[var(--foreground)]"}`}>UP</button><button type="button" aria-pressed={direction === "DOWN"} onClick={() => setDirection("DOWN")} className={`h-10 rounded text-sm font-bold transition-colors ${direction === "DOWN" ? "bg-[var(--negative)] text-white" : "muted hover:text-[var(--foreground)]"}`}>DOWN</button></div><label htmlFor="contract-amount" className="mt-4 block text-xs font-semibold muted">Illustrative amount<span className="mt-1 flex h-10 items-center rounded border border-[var(--border)] bg-[var(--surface)] px-3 focus-within:border-[var(--accent)]"><input id="contract-amount" type="number" min="0" inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setValidation(""); }} className="w-full bg-transparent font-bold text-[var(--foreground)] outline-none" /><span className="text-xs muted">USDT</span></span></label><div className="mt-2 flex gap-1">{amounts.map((value) => <button type="button" key={value} onClick={() => { setAmount(value); setValidation(""); }} className="flex-1 rounded border border-[var(--border)] py-1 text-[10px] muted transition hover:border-[var(--accent)] hover:text-[var(--accent)]">{value}</button>)}</div><p className="mt-4 text-xs font-semibold muted">Example duration · not configured</p><div className="mt-1 grid grid-cols-3 gap-1">{durations.map((item) => <button type="button" key={item} aria-pressed={duration === item} onClick={() => setDuration(item)} className={`rounded border py-2 text-[10px] font-semibold transition-colors ${duration === item ? "border-[var(--accent)] bg-[#f0b90b18] accent" : "border-[var(--border)] muted hover:text-[var(--foreground)]"}`}>{item}</button>)}</div><div className="mt-4 space-y-2 rounded bg-[var(--surface)] p-3 text-xs"><p className="flex justify-between"><span className="muted">Direction</span><b className={direction === "UP" ? "positive" : "negative"}>{direction}</b></p><p className="flex justify-between"><span className="muted">Payout rules</span><b className="negative">NOT CONFIGURED</b></p><p className="flex justify-between"><span className="muted">Demo input</span><b>{previewAmount.toFixed(2)} USDT</b></p></div>{validation && <p role="alert" className="mt-2 text-xs negative">{validation}</p>}<button type="button" onClick={openPreview} className="mt-3 h-11 w-full rounded bg-[var(--elevated)] text-sm font-bold text-[var(--foreground)] transition-colors hover:bg-[var(--border)]">Review demo parameters</button><p className="mt-3 text-center text-[10px] muted">Preview only. No order or balance change occurs.</p></aside>
@@ -89,6 +104,17 @@ function TradeTerminal({ initialAsset }: { initialAsset: string }) {
 function formatPrice(raw: string) {
   const value = Number(raw);
   return Number.isFinite(value) ? value.toLocaleString("en-US", { maximumFractionDigits: value < 1 ? 8 : 2 }) : "—";
+}
+
+function marketDataErrorMessage(error: unknown) {
+  const message = error instanceof Error ? error.message : "";
+  if (/API_NOT_CONFIGURED|API_INTERNAL_URL|API_URL_INVALID|API_UNAVAILABLE/i.test(message)) {
+    return "The market data service isn’t connected in this preview. Verified candles will appear when the service is available.";
+  }
+  if (/binance|candle/i.test(message)) {
+    return "Binance Spot didn’t return candle data for this pair and interval. Try again shortly.";
+  }
+  return "We couldn’t load verified candle data. Check the connection and retry.";
 }
 
 function mergeCandle(candles: ChartCandle[], update?: ChartCandle) {
