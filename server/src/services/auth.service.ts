@@ -1,4 +1,5 @@
 import { AccountStatus, LoginOutcome } from "../generated/prisma/client.js";
+import bcrypt from "bcryptjs";
 import type { Request } from "express";
 import { env } from "../config/env.js";
 import { prisma } from "../config/prisma.js";
@@ -17,6 +18,9 @@ import {
 import type { RegistrationInput } from "../validators/schemas.js";
 
 type RequestMetadata = Pick<Request, "ip" | "get">;
+
+// Keep unknown and locked-account attempts close to the cost of password verification.
+const dummyPasswordHash = bcrypt.hash("tradex-invalid-account-password", 12);
 
 function metadata(request: RequestMetadata) {
   return {
@@ -63,11 +67,7 @@ export async function register(input: RegistrationInput) {
     select: { email: true, username: true, mobileNumber: true },
   });
   if (existing) {
-    const fields: Record<string, string[]> = {};
-    if (existing.email === input.email) fields.email = ["An account with this email already exists."];
-    if (existing.username === input.username) fields.username = ["This username is already taken."];
-    if (existing.mobileNumber === input.mobileNumber) fields.mobileNumber = ["This mobile number is already in use."];
-    throw new AppError(409, "ACCOUNT_EXISTS", "Some account details are already in use.", fields);
+    throw new AppError(409, "ACCOUNT_EXISTS", "An account could not be created with those details.");
   }
 
   const referrer = input.referralCode
@@ -160,7 +160,9 @@ export async function login(identifier: string, password: string, request: Reque
   });
   const requestInfo = metadata(request);
   const locked = user?.lockedUntil && user.lockedUntil > new Date();
-  const validPassword = user && !locked ? await verifyPassword(password, user.passwordHash) : false;
+  const validPassword = user && !locked
+    ? await verifyPassword(password, user.passwordHash)
+    : await bcrypt.compare(password, await dummyPasswordHash);
   if (!user || !validPassword || user.accountStatus !== AccountStatus.ACTIVE) {
     if (user && !locked) {
       const nextFailures = user.failedLoginCount + 1;

@@ -69,12 +69,15 @@ export function createCsrfToken() {
 export function isValidCsrfToken(token: string) {
   const [nonce, signature, extra] = token.split(".");
   if (!nonce || !signature || extra) return false;
-  const expected = createHmac("sha256", csrfKey).update(nonce).digest();
+  const expectedSignature = createHmac("sha256", csrfKey).update(nonce).digest("base64url");
   let actual: Buffer;
   try {
     actual = Buffer.from(signature, "base64url");
   } catch {
     return false;
   }
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
+  const expected = Buffer.from(expectedSignature, "base64url");
+  // Require canonical base64url too: alternate encodings can decode to the
+  // same bytes while changing unused trailing bits.
+  return signature === expectedSignature && actual.length === expected.length && timingSafeEqual(actual, expected);
 }

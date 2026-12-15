@@ -12,7 +12,25 @@ services:
       - key: TRUST_PROXY
         value: "1"
       - key: WEB_ORIGINS
-        sync: false
+        value: https://tradex-pro-ebon.vercel.app
+      - key: WALLET_TRANSFERS_ENABLED
+        value: "false"
+      - key: DEPOSITS_ENABLED
+        value: "false"
+      - key: WITHDRAWALS_ENABLED
+        value: "false"
+      - key: BLOCKCHAIN_MONITORING_ENABLED
+        value: "false"
+      - key: WITHDRAWAL_BROADCAST_ENABLED
+        value: "false"
+      - key: TRADING_ENABLED
+        value: "false"
+      - key: LIVE_MARKET_DATA_ENABLED
+        value: "true"
+      - key: LIVE_SETTLEMENT_ENABLED
+        value: "false"
+      - key: LIVE_FINANCIAL_EXECUTION_ENABLED
+        value: "false"
       - key: DATABASE_URL
         sync: false
       - key: DIRECT_URL

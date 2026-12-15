@@ -21,6 +21,15 @@ const [{ app }, { prisma }, { default: request }] = await Promise.all([
   import("supertest"),
 ]);
 
+async function deleteTestUser(email: string) {
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  if (!user) return;
+  await prisma.walletBalance.deleteMany({ where: { walletAccount: { userId: user.id } } });
+  await prisma.ledgerAccount.deleteMany({ where: { userId: user.id } });
+  await prisma.walletAccount.deleteMany({ where: { userId: user.id } });
+  await prisma.user.delete({ where: { id: user.id } });
+}
+
 test("PostgreSQL identity and session lifecycle", { skip: !integrationEnabled }, async () => {
   const suffix = randomUUID().replaceAll("-", "").slice(0, 10);
   const primaryEmail = `integration-${suffix}@example.test`;
@@ -90,7 +99,8 @@ test("PostgreSQL identity and session lifecycle", { skip: !integrationEnabled },
       mobileNumber: `+331${suffix.slice(0, 8)}`,
     });
     assert.equal(duplicateEmail.status, 409);
-    assert.ok(duplicateEmail.body.details.email);
+    assert.equal(duplicateEmail.body.code, "ACCOUNT_EXISTS");
+    assert.equal(duplicateEmail.body.details, undefined);
 
     const verification = await post(primaryAgent, "/api/v1/auth/verify-email", {
       token: tokenFromPreview("/auth/callback?"),
@@ -189,7 +199,7 @@ test("PostgreSQL identity and session lifecycle", { skip: !integrationEnabled },
     assert.equal((await primaryAgent.get("/api/v1/users/me")).status, 401);
   } finally {
     console.info = originalInfo;
-    await prisma.user.deleteMany({ where: { email: referredEmail } });
-    await prisma.user.deleteMany({ where: { email: primaryEmail } });
+    await deleteTestUser(referredEmail);
+    await deleteTestUser(primaryEmail);
   }
 });

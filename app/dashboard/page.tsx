@@ -4,18 +4,17 @@ import Link from "next/link";
 import { useState } from "react";
 import {
   ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BadgeCheck, BellRing,
-  Eye, EyeOff, LineChart, Plus, ShieldCheck, Sparkles, Star, TrendingUp,
+  Eye, EyeOff, LineChart, Plus, ShieldCheck, Sparkles, TrendingUp,
   WalletCards,
 } from "lucide-react";
-import { demoMarkets, demoMarketStats, demoWallets, transactions } from "@/data/mock";
-import { Sparkline } from "@/components/shared/Sparkline";
+import { demoMarketStats, demoWallets, transactions } from "@/data/mock";
 import { TransactionTable } from "@/components/shared/TransactionTable";
-import { Toast } from "@/components/shared/Toast";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { DashboardMarketOverview } from "@/components/markets/DashboardMarketOverview";
 
 const actions = [
-  { label: "Deposit", href: "/deposit", icon: ArrowDownToLine },
-  { label: "Withdraw", href: "/withdraw", icon: ArrowUpFromLine },
+  { label: "Deposit", href: "/dashboard/deposit", icon: ArrowDownToLine },
+  { label: "Withdraw", href: "/dashboard/withdraw", icon: ArrowUpFromLine },
   { label: "Transfer", href: "/transfer", icon: ArrowLeftRight },
   { label: "Trade", href: "/trade", icon: TrendingUp },
   { label: "Invest", href: "/investment", icon: LineChart },
@@ -25,16 +24,6 @@ const actions = [
 export default function DashboardPage() {
   const { profile } = useAuth();
   const [visible, setVisible] = useState(true);
-  const [favorites, setFavorites] = useState<string[]>(["BTC", "ETH", "BNB"]);
-  const [toast, setToast] = useState("");
-
-  function toggleFavorite(symbol: string) {
-    const wasFavorite = favorites.includes(symbol);
-    setFavorites((current) => current.includes(symbol)
-      ? current.filter((item) => item !== symbol)
-      : [...current, symbol]);
-    setToast(`${symbol} ${wasFavorite ? "removed from" : "added to"} demo favorites`);
-  }
 
   return (
     <div className="mx-auto max-w-[1500px] p-4 sm:p-6">
@@ -68,7 +57,7 @@ export default function DashboardPage() {
           </div>
           <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-5">
             {demoWallets.map((wallet) => (
-              <Link key={wallet.name} href="/wallets" className="interactive-card rounded border border-[var(--border)] bg-[var(--surface)] p-3">
+              <Link key={wallet.name} href="/dashboard/wallet" className="interactive-card rounded border border-[var(--border)] bg-[var(--surface)] p-3">
                 <p className="text-xs muted">{wallet.name} wallet</p>
                 <p className="mt-2 truncate text-sm font-bold">{visible ? wallet.total : "••••••"}</p>
                 <p className="mt-1 text-[10px] muted">Demo balance</p>
@@ -90,36 +79,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,1fr)_300px]">
-        <section className="panel overflow-hidden rounded-lg">
-          <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
-            <div><h2 className="font-semibold">Market overview</h2><p className="mt-1 text-xs muted">Top demo assets · 24h snapshot</p></div>
-            <Link href="/markets" className="text-xs font-semibold accent">View market</Link>
-          </div>
-          <div className="hidden grid-cols-[minmax(170px,1fr)_130px_100px_110px_32px] gap-3 px-5 py-2 text-[10px] uppercase tracking-wide muted sm:grid">
-            <span>Asset</span><span className="text-right">Last price</span><span className="text-right">24h change</span><span className="text-right">Trend</span><span />
-          </div>
-          <div className="divide-y divide-[var(--border)]">
-            {["BTC", "ETH", "BNB", "SOL", "XRP"].map((symbol, index) => {
-              const asset = demoMarkets.find((item) => item.symbol === symbol);
-              if (!asset) return null;
-              const favorite = favorites.includes(symbol);
-              return (
-                <div key={asset.symbol} className="grid grid-cols-[minmax(125px,1fr)_auto_32px] items-center gap-2 px-4 py-3 transition-colors hover:bg-[var(--surface)] sm:grid-cols-[minmax(170px,1fr)_130px_100px_110px_32px] sm:gap-3 sm:px-5">
-                  <Link href={`/trade?symbol=${asset.symbol}`} className="flex min-w-0 items-center gap-3">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--elevated)] text-xs font-bold accent">{asset.symbol[0]}</span>
-                    <span className="min-w-0"><span className="block truncate text-sm font-semibold">{asset.symbol}<small className="ml-1 font-normal muted">/USDT</small></span><span className="block truncate text-xs muted">{asset.name}</span></span>
-                  </Link>
-                  <span className="text-right text-sm font-semibold">{asset.price}</span>
-                  <span className={`text-right text-xs font-semibold ${asset.change >= 0 ? "positive" : "negative"}`}>{asset.change >= 0 ? "+" : ""}{asset.change}%</span>
-                  <span className="hidden justify-end sm:flex"><Sparkline seed={index + 2} positive={asset.change >= 0} /></span>
-                  <button type="button" aria-label={`${favorite ? "Remove" : "Add"} ${asset.name} favorite`} aria-pressed={favorite} onClick={() => toggleFavorite(symbol)} className="grid size-8 place-items-center rounded hover:bg-[var(--elevated)]">
-                    <Star size={15} fill={favorite ? "currentColor" : "none"} className={favorite ? "accent" : "muted"} />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+        <DashboardMarketOverview />
 
         <section className="panel rounded-lg p-5">
           <div className="flex items-center gap-2"><BellRing size={16} className="accent" /><h2 className="font-semibold">Announcements</h2></div>
@@ -153,7 +113,6 @@ export default function DashboardPage() {
         </div>
         <TransactionTable rows={transactions} />
       </section>
-      <Toast message={toast} onClose={() => setToast("")} />
     </div>
   );
 }

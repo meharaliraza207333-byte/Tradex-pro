@@ -1,0 +1,112 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { AlertTriangle, LoaderCircle, RefreshCw, Search } from "lucide-react";
+import { ApiError, apiRequest } from "@/lib/api-client";
+import { PageHeader } from "@/components/shared/PageHeader";
+
+type View = "dashboard" | "users" | "roles" | "permissions" | "audit-logs";
+type AdminUser = { id: string; uid: string; username: string; accountStatus: string; createdAt: string; emailVerifiedAt: string | null; profile?: { fullName: string; country: string } | null };
+type Role = { id: string; name: string; description: string; status: string; permissions: Array<{ permissionKey: string; description: string; module: string }> };
+type Permission = { permissionKey: string; description: string; module: string; roles: string[] };
+type AdminDashboard = { totalUsers: number; activeUsers: number; suspendedUsers: number; totalAdminAccounts: number; roleDistribution: Array<{ role: string; users: number }>; recentAdministrativeActions: Array<{ id: string; action: string; module: string; reason: string; createdAt: string; admin: { uid: string; username: string }; targetUser: { uid: string; username: string } | null }>; securityAlerts: { failedLoginsLast15Minutes: number; threshold: number; status: string; windowMinutes: number } };
+type AuditResponse = { logs: Array<{ id: string; action: string; module: string; reason: string; createdAt: string; admin: { uid: string; username: string }; targetUser: { uid: string; username: string } | null }>; pagination: { page: number; limit: number; total: number; pages: number } };
+type UserResponse = { users: AdminUser[]; pagination: { page: number; limit: number; total: number; pages: number } };
+
+const viewTitles: Record<View, string> = {
+  dashboard: "Overview",
+  users: "Users",
+  roles: "Roles",
+  permissions: "Permissions",
+  "audit-logs": "Audit logs",
+};
+
+function messageFor(error: unknown) {
+  if (error instanceof ApiError) return error.message;
+  return "Admin information could not be loaded.";
+}
+
+export function AdminConsole({ view }: { view: View }) {
+  const [data, setData] = useState<AdminDashboard | UserResponse | Role[] | Permission[] | AuditResponse | null>(null);
+  const [error, setError] = useState(""); const [denied, setDenied] = useState(false); const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState(""); const [page, setPage] = useState(1);
+  const load = useCallback(async (targetPage: number, q: string) => {
+    setLoading(true); setError(""); setDenied(false);
+    try {
+      const query = new URLSearchParams({ page: String(targetPage), limit: "25" });
+      if (q.trim()) query.set("q", q.trim());
+      if (view === "dashboard") setData((await apiRequest<AdminDashboard>("/api/v1/admin/dashboard")).data);
+      else if (view === "users") setData((await apiRequest<UserResponse>(`/api/v1/admin/users?${query}`)).data);
+      else if (view === "roles") setData((await apiRequest<Role[]>("/api/v1/admin/roles")).data);
+      else if (view === "permissions") setData((await apiRequest<Permission[]>("/api/v1/admin/permissions")).data);
+      else setData((await apiRequest<AuditResponse>(`/api/v1/admin/audit-logs?${query}`)).data);
+    } catch (cause) { setError(messageFor(cause)); setDenied(cause instanceof ApiError && (cause.status === 401 || cause.status === 403)); }
+    finally { setLoading(false); }
+  }, [view]);
+  useEffect(() => { const timer = window.setTimeout(() => void load(1, ""), 0); return () => window.clearTimeout(timer); }, [load]);
+
+  const title = viewTitles[view];
+  return <main className="mx-auto max-w-[1500px] p-4 sm:p-6">
+    <PageHeader title={`Admin · ${title}`} description="Live data is returned only after the Express API verifies your current database-backed permissions." action={<button type="button" onClick={() => void load(page, search)} disabled={loading} className="flex items-center gap-2 rounded border border-[var(--border)] px-3 py-2 text-xs muted hover:text-[var(--foreground)]"><RefreshCw size={14} className={loading ? "animate-spin" : ""} />Refresh</button>} />
+    {error && <div role="alert" className={`mb-4 flex items-start gap-3 rounded border p-4 text-sm ${denied ? "border-[var(--accent)]/40 bg-[var(--accent)]/5" : "border-[var(--negative)]/40 bg-[var(--negative)]/10"}`}><AlertTriangle size={18} className={denied ? "accent" : "negative"} /><div><b>{denied ? "Access denied" : "Admin request failed"}</b><p className="mt-1 muted">{error}</p></div></div>}
+    {loading && <div className="panel flex min-h-32 items-center justify-center rounded-lg muted"><LoaderCircle className="animate-spin" size={20} /><span className="ml-2 text-sm">Loading authorized data…</span></div>}
+    {!loading && !error && view === "dashboard" && data && <Dashboard data={data as AdminDashboard} />}
+    {!loading && !error && view === "users" && <Users data={data as UserResponse} search={search} setSearch={setSearch} onSearch={() => { setPage(1); void load(1, search); }} page={page} setPage={(value) => { setPage(value); void load(value, search); }} />}
+    {!loading && !error && view === "roles" && <Roles roles={data as Role[]} />}
+    {!loading && !error && view === "permissions" && <Permissions permissions={data as Permission[]} />}
+    {!loading && !error && view === "audit-logs" && <AuditLogs data={data as AuditResponse} page={page} setPage={(value) => { setPage(value); void load(value, search); }} />}
+    <p className="mt-4 text-[11px] muted">Admin actions are permission-checked by Express on every request. Financial operations and wallet balance editing are not available here.</p>
+  </main>;
+}
+
+function Dashboard({ data }: { data: AdminDashboard }) {
+  const cards = [["Total users", data.totalUsers], ["Active users", data.activeUsers], ["Suspended users", data.suspendedUsers], ["Admin accounts", data.totalAdminAccounts]] as const;
+  return <><section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{cards.map(([label,value]) => <article key={label} className="panel rounded-lg p-5"><p className="text-xs muted">{label}</p><p className="mt-2 text-3xl font-bold tabular-nums">{value.toLocaleString()}</p><p className="mt-2 text-[10px] muted">Live database count · subject to API availability</p></article>)}</section>
+    <section className="panel mt-4 rounded-lg p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Account verification & growth</h2><p className="mt-1 text-xs muted">The current dashboard API does not return these measurements.</p></div><span className="rounded border border-[var(--border)] px-2 py-1 text-[10px] font-bold muted">NOT_VERIFIED</span></div><div className="mt-4 grid gap-3 sm:grid-cols-3"><UnavailableMetric label="Email verified users" /><UnavailableMetric label="Pending KYC" /><UnavailableMetric label="New registrations" /></div></section>
+    <section className="panel mt-4 rounded-lg p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Wallet overview</h2><p className="mt-1 text-xs muted">Balances are private financial data and are not queried without an authorized wallet permission.</p></div><span className="rounded border border-[var(--border)] px-2 py-1 text-[10px] font-bold muted">NOT_AUTHORIZED</span></div><div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{["Funding", "Trading", "Investment", "Earnings", "Commission"].map((wallet) => <UnavailableMetric key={wallet} label={`${wallet} wallet`} />)}</div></section>
+    <section className="panel mt-4 rounded-lg p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Ledger & reconciliation</h2><p className="mt-1 text-xs muted">No ledger read permission is granted in the current RBAC migration; no accounting values are displayed.</p></div><span className="rounded border border-[var(--border)] px-2 py-1 text-[10px] font-bold muted">NOT_AUTHORIZED</span></div><div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{["Ledger transactions", "Posted entries", "Failed transactions", "Reversed transactions", "Pending reconciliation", "Accounting discrepancies"].map((metric) => <UnavailableMetric key={metric} label={metric} />)}</div></section>
+    <div className="mt-4 grid gap-4 lg:grid-cols-2"><section className="panel rounded-lg p-5"><h2 className="font-semibold">Security alerts</h2><p className={`mt-3 text-sm ${data.securityAlerts.status === "NORMAL" ? "positive" : "negative"}`}>{data.securityAlerts.status === "NORMAL" ? "No elevated failed-login activity" : "Elevated failed-login activity detected"}</p><p className="mt-1 text-xs muted">{data.securityAlerts.failedLoginsLast15Minutes} failed login attempts in the last {data.securityAlerts.windowMinutes} minutes · alert threshold {data.securityAlerts.threshold}. Based on recorded login history.</p></section><section className="panel rounded-lg p-5"><h2 className="font-semibold">Administrator role distribution</h2>{data.roleDistribution.length ? <div className="mt-4 space-y-3">{data.roleDistribution.map((item) => <div key={item.role} className="flex justify-between border-b border-[var(--border)] pb-2 text-sm"><span>{item.role.replaceAll("_", " ")}</span><b>{item.users}</b></div>)}</div> : <p className="mt-4 text-sm muted">No active administrator assignments.</p>}</section>
+      <section className="panel rounded-lg p-5"><h2 className="font-semibold">Recent administrator actions</h2>{data.recentAdministrativeActions.length ? <div className="mt-4 space-y-3">{data.recentAdministrativeActions.map((item) => <div key={item.id} className="border-b border-[var(--border)] pb-3 text-xs"><div className="flex justify-between gap-3"><b>{item.action.replaceAll("_", " ")}</b><span className="muted">{new Date(item.createdAt).toLocaleString()}</span></div><p className="mt-1 muted">{item.admin.uid} · {item.module} · {item.targetUser?.uid ?? "system"}</p><p className="mt-1">{item.reason}</p></div>)}</div> : <p className="mt-4 text-sm muted">No administrative actions recorded.</p>}</section></div></>;
+}
+
+function UnavailableMetric({ label }: { label: string }) {
+  return <article className="rounded border border-[var(--border)] bg-[var(--background)] p-3"><p className="text-xs muted">{label}</p><p className="mt-2 font-mono text-sm muted">—</p><p className="mt-1 text-[10px] muted">NOT_VERIFIED</p></article>;
+}
+
+function Users({ data, search, setSearch, onSearch, page, setPage }: { data: UserResponse; search: string; setSearch: (value: string) => void; onSearch: () => void; page: number; setPage: (value: number) => void }) {
+  return <section className="panel rounded-lg p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">User directory</h2><p className="mt-1 text-xs muted">Search by UID. Only fields allowed by your server permission are shown.</p></div><form onSubmit={(event) => { event.preventDefault(); onSearch(); }} className="flex h-10 w-full max-w-sm items-center gap-2 rounded border border-[var(--border)] bg-[var(--background)] px-3"><Search size={15} className="muted" /><input aria-label="Search users by UID" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search UID" className="min-w-0 flex-1 bg-transparent text-sm outline-none" /><button className="text-xs accent">Search</button></form></div>
+    <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm"><thead className="text-xs muted"><tr><th className="py-3">UID</th><th>Username</th><th>Name</th><th>Status</th><th>Registered</th></tr></thead><tbody>{data.users.map((user) => <tr key={user.id} className="border-t border-[var(--border)]"><td className="py-3"><Link className="font-mono accent" href={`/admin/users/${user.id}`}>{user.uid}</Link></td><td>{user.username}</td><td>{user.profile?.fullName ?? "—"}</td><td>{user.accountStatus}</td><td>{new Date(user.createdAt).toLocaleDateString()}</td></tr>)}{data.users.length === 0 && <tr><td colSpan={5} className="py-8 text-center muted">No users match that UID.</td></tr>}</tbody></table></div>
+    <Pager page={page} pages={data.pagination.pages} total={data.pagination.total} onPage={setPage} /></section>;
+}
+
+function Roles({ roles }: { roles: Role[] }) {
+  return <section className="panel overflow-hidden rounded-lg"><div className="border-b border-[var(--border)] p-5"><h2 className="font-semibold">Roles</h2><p className="mt-1 text-xs muted">Role definitions and grants come from the database. Super Admin is bootstrap-only and cannot be assigned here.</p></div><div className="divide-y divide-[var(--border)]">{roles.map((role) => <details key={role.id} className="group p-5"><summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3"><div><b>{role.name.replaceAll("_", " ")}</b><p className="mt-1 text-xs muted">{role.description}</p></div><span className="rounded border border-[var(--border)] px-2 py-1 text-[10px] muted">{role.status} · {role.permissions.length} grants</span></summary><div className="mt-4 flex flex-wrap gap-2">{role.permissions.length ? role.permissions.map((permission) => <span key={permission.permissionKey} title={permission.description} className="rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[10px]">{permission.permissionKey}</span>) : <p className="text-xs muted">No permissions are assigned to this role.</p>}</div></details>)}</div></section>;
+}
+
+function Permissions({ permissions }: { permissions: Permission[] }) {
+  const modules = [...new Set(permissions.map((item) => item.module))];
+  return <div className="space-y-4">{modules.map((module) => <section key={module} className="panel overflow-hidden rounded-lg"><h2 className="border-b border-[var(--border)] p-4 font-semibold capitalize">{module} permissions</h2><div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left text-sm"><thead className="text-xs muted"><tr><th className="p-3">Permission</th><th>Description</th><th>Assigned roles</th></tr></thead><tbody>{permissions.filter((item) => item.module === module).map((item) => <tr key={item.permissionKey} className="border-t border-[var(--border)]"><td className="p-3 font-mono text-xs">{item.permissionKey}</td><td className="text-xs muted">{item.description}</td><td className="text-xs">{item.roles.length ? item.roles.join(", ") : <span className="muted">Unassigned</span>}</td></tr>)}</tbody></table></div></section>)}</div>;
+}
+
+function AuditLogs({ data, page, setPage }: { data: AuditResponse; page: number; setPage: (value: number) => void }) {
+  return <section className="panel rounded-lg p-4 sm:p-5"><h2 className="font-semibold">Administrative audit history</h2><div className="mt-4 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="text-xs muted"><tr><th className="py-3">Time</th><th>Administrator</th><th>Action</th><th>Target</th><th>Reason</th></tr></thead><tbody>{data.logs.map((item) => <tr key={item.id} className="border-t border-[var(--border)]"><td className="py-3 text-xs muted">{new Date(item.createdAt).toLocaleString()}</td><td>{item.admin.uid}</td><td>{item.module} · {item.action}</td><td>{item.targetUser?.uid ?? "—"}</td><td className="max-w-sm text-xs">{item.reason}</td></tr>)}{!data.logs.length && <tr><td colSpan={5} className="py-8 text-center text-sm muted">No administrative actions recorded.</td></tr>}</tbody></table></div><Pager page={page} pages={data.pagination.pages} total={data.pagination.total} onPage={setPage} /></section>;
+}
+
+export function AdminUserDetail({ userId }: { userId: string }) {
+  const [user, setUser] = useState<AdminUser & { email: string; mobileNumber: string | null; roleAssignments: Array<{ id: string; roleId: string; status: string; assignedAt: string; expiresAt: string | null; revokedAt: string | null; role: { id: string; name: string }; assigner: { uid: string; username: string } | null; revoker: { uid: string; username: string } | null }> } | null>(null);
+  const [roles, setRoles] = useState<Role[]>([]); const [error, setError] = useState(""); const [loading, setLoading] = useState(true); const [roleName, setRoleName] = useState("READ_ONLY_ADMIN"); const [reason, setReason] = useState(""); const [expiresAt, setExpiresAt] = useState(""); const [busy, setBusy] = useState(false); const [notice, setNotice] = useState("");
+  const load = useCallback(async () => { setLoading(true); setError(""); try { const [person, definitions] = await Promise.all([apiRequest<typeof user>(`/api/v1/admin/users/${userId}`), apiRequest<Role[]>("/api/v1/admin/roles")]); setUser(person.data); setRoles(definitions.data); } catch (e) { setError(messageFor(e)); } finally { setLoading(false); } }, [userId]);
+  useEffect(() => { const timer = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(timer); }, [load]);
+  async function assign(event: FormEvent) { event.preventDefault(); setBusy(true); setError(""); setNotice(""); try { await apiRequest(`/api/v1/admin/users/${userId}/roles`, { method: "POST", body: JSON.stringify({ roleName, reason, ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString() } : {}) }) }); setNotice("Role assignment recorded and audited."); setReason(""); await load(); } catch (e) { setError(messageFor(e)); } finally { setBusy(false); } }
+  async function revoke(roleId: string) { const revokeReason = window.prompt("Enter the reason for revoking this role (at least 8 characters):"); if (!revokeReason) return; setBusy(true); setError(""); try { await apiRequest(`/api/v1/admin/users/${userId}/roles/${roleId}`, { method: "DELETE", body: JSON.stringify({ reason: revokeReason }) }); setNotice("Role revoked and audited."); await load(); } catch (e) { setError(messageFor(e)); } finally { setBusy(false); } }
+  return <main className="mx-auto max-w-5xl p-4 sm:p-6"><PageHeader title="User details" description="Sensitive fields are returned only with the server permission users.view_details." action={<Link href="/admin/users" className="text-sm accent">Back to users</Link>} />{error && <p role="alert" className="mb-4 rounded border border-[var(--negative)]/40 bg-[var(--negative)]/10 p-3 text-sm negative">{error}</p>}{notice && <p role="status" className="mb-4 rounded border border-[var(--positive)]/40 bg-[var(--positive)]/10 p-3 text-sm positive">{notice}</p>}
+    {loading ? <div className="panel flex h-32 items-center justify-center rounded-lg"><LoaderCircle className="animate-spin muted" /></div> : user && <><section className="panel grid gap-4 rounded-lg p-5 sm:grid-cols-2"><Info label="UID" value={user.uid} /><Info label="Username" value={user.username} /><Info label="Full name" value={user.profile?.fullName ?? "—"} /><Info label="Email" value={user.email} /><Info label="Mobile" value={user.mobileNumber ?? "—"} /><Info label="Account status" value={user.accountStatus} /><Info label="Created" value={new Date(user.createdAt).toLocaleString()} /></section>
+      <section className="panel mt-4 rounded-lg p-5"><h2 className="font-semibold">Role assignments</h2><div className="mt-4 space-y-2">{user.roleAssignments.map((assignment) => <div key={assignment.id} className="flex flex-wrap items-center justify-between gap-3 rounded border border-[var(--border)] bg-[var(--surface)] p-3 text-sm"><div><b>{assignment.role.name}</b><p className="mt-1 text-xs muted">{assignment.status} · assigned {new Date(assignment.assignedAt).toLocaleString()}{assignment.expiresAt ? ` · expires ${new Date(assignment.expiresAt).toLocaleString()}` : " · no expiry"} · by {assignment.assigner?.uid ?? "system"}</p></div>{assignment.status === "ACTIVE" && !["USER", "SUPER_ADMIN"].includes(assignment.role.name) && <button type="button" disabled={busy} onClick={() => void revoke(assignment.roleId)} className="rounded border border-[var(--negative)]/40 px-3 py-2 text-xs negative">Revoke</button>}</div>)}</div>
+        <form onSubmit={assign} className="mt-5 grid gap-3 border-t border-[var(--border)] pt-5 sm:grid-cols-2"><h3 className="font-semibold sm:col-span-2">Assign a permitted role</h3><label className="text-xs muted">Role<select value={roleName} onChange={(e) => setRoleName(e.target.value)} className="mt-2 h-11 w-full rounded border border-[var(--border)] bg-[var(--background)] px-3 text-sm text-[var(--foreground)]">{roles.filter((role) => !["USER", "SUPER_ADMIN"].includes(role.name)).map((role) => <option key={role.id} value={role.name}>{role.name}</option>)}</select></label><label className="text-xs muted">Optional expiry<input type="datetime-local" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} className="mt-2 h-11 w-full rounded border border-[var(--border)] bg-[var(--background)] px-3 text-sm text-[var(--foreground)]" /></label><label className="text-xs muted sm:col-span-2">Required reason<textarea required minLength={8} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className="mt-2 min-h-20 w-full rounded border border-[var(--border)] bg-[var(--background)] p-3 text-sm text-[var(--foreground)]" /></label><button disabled={busy || !roles.length} className="h-11 rounded bg-[var(--accent)] px-4 text-sm font-semibold text-[#0b0e11] sm:col-span-2">{busy ? "Saving…" : "Assign role"}</button><p className="text-xs muted sm:col-span-2">Super Admin is never assigned through this API. Finance and wallet permissions have no role grants in this migration.</p></form>
+      </section></>}
+  </main>;
+}
+
+function Info({ label, value }: { label: string; value: string }) { return <div><p className="text-xs muted">{label}</p><p className="mt-1 break-all text-sm">{value}</p></div>; }
+function Pager({ page, pages, total, onPage }: { page: number; pages: number; total: number; onPage: (page: number) => void }) { return <div className="mt-4 flex items-center justify-between gap-3 text-xs muted"><span>{total} records · page {page} of {Math.max(1,pages)}</span><div className="flex gap-2"><button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} className="rounded border border-[var(--border)] px-3 py-2 disabled:opacity-40">Previous</button><button type="button" disabled={page >= pages} onClick={() => onPage(page + 1)} className="rounded border border-[var(--border)] px-3 py-2 disabled:opacity-40">Next</button></div></div>; }

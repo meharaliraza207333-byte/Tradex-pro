@@ -1,20 +1,21 @@
 import { Suspense } from "react";
 import { ConnectionTest } from "./test-client";
+import { getBackendOrigin } from "@/lib/backend-url";
 
 export const instant = false;
 
 export default async function ConnectionTestPage() {
   let result: { ok: boolean; category: string; message: string };
-  const apiUrl = process.env.API_INTERNAL_URL;
-  if (!apiUrl) {
+  const backend = getBackendOrigin();
+  if (!backend.ok) {
     result = {
       ok: false,
-      category: "API not configured",
-      message: "Set API_INTERNAL_URL in .env.local and start the Express service to check database connectivity.",
+      category: backend.reason === "missing" ? "API not configured" : "Invalid API URL",
+      message: backend.message,
     };
   } else {
   try {
-    const response = await fetch(`${apiUrl.replace(/\/$/, "")}/api/v1/health`, { cache: "no-store" });
+    const response = await fetch(new URL("/api/v1/health", backend.origin), { cache: "no-store" });
     result = response.ok
       ? { ok: true, category: "API and database available", message: "The Express API responded and its PostgreSQL health check passed." }
       : { ok: false, category: "Backend health check failed", message: "The API is running but reported that its database is unavailable. Check the backend logs and DATABASE_URL." };

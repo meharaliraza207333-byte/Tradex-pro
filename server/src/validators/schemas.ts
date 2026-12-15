@@ -63,5 +63,17 @@ export const profilePatchSchema = z.object({
 
 export const usernameSchema = z.string().trim().toLowerCase().regex(/^[a-z0-9_]{3,24}$/);
 
+export const walletTypeSchema = z.enum(["FUNDING", "TRADING", "INVESTMENT", "EARNINGS", "COMMISSION"]);
+export const walletTransferSchema = z.object({
+  sourceWalletType: walletTypeSchema,
+  destinationWalletType: walletTypeSchema,
+  amount: z.string().regex(/^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/, "Enter a decimal amount with up to 18 fractional digits."),
+  idempotencyKey: z.string().min(16).max(128).regex(/^[A-Za-z0-9._:-]+$/),
+}).strict().refine((value) => value.sourceWalletType !== value.destinationWalletType, {
+  path: ["destinationWalletType"],
+  message: "Choose a different destination wallet.",
+});
+export const walletHistoryLimitSchema = z.coerce.number().int().min(1).max(100).default(50);
+
 export type RegistrationInput = z.infer<typeof registerSchema>;
 export type ProfilePatchInput = z.infer<typeof profilePatchSchema>;

@@ -21,6 +21,15 @@ const schema = z.object({
     .pipe(z.array(z.string().url()).min(1))
     .refine((origins) => origins.every((origin) => new URL(origin).origin === origin), "Use origins without a path or trailing slash."),
   TRUST_PROXY: z.string().default("loopback").transform(parseTrustProxy),
+  WALLET_TRANSFERS_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
+  DEPOSITS_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
+  WITHDRAWALS_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
+  BLOCKCHAIN_MONITORING_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
+  WITHDRAWAL_BROADCAST_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
+  TRADING_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
+  LIVE_MARKET_DATA_ENABLED: z.enum(["true", "false"]).default("true").transform((value) => value === "true"),
+  LIVE_SETTLEMENT_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
+  LIVE_FINANCIAL_EXECUTION_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
   ACCESS_TOKEN_SECRET: z.string().min(32),
   REFRESH_TOKEN_SECRET: z.string().min(32),
   CSRF_SECRET: z.string().min(32),
@@ -47,6 +56,18 @@ if (hasAnySmtpValue && !hasAllSmtpValues) {
 }
 if (result.data.NODE_ENV === "production" && !hasAllSmtpValues) {
   throw new Error("Configure an SMTP email provider before starting the API in production.");
+}
+if (result.data.BLOCKCHAIN_MONITORING_ENABLED && !result.data.DEPOSITS_ENABLED) {
+  throw new Error("BLOCKCHAIN_MONITORING_ENABLED requires DEPOSITS_ENABLED=true.");
+}
+if (result.data.WITHDRAWAL_BROADCAST_ENABLED && !result.data.WITHDRAWALS_ENABLED) {
+  throw new Error("WITHDRAWAL_BROADCAST_ENABLED requires WITHDRAWALS_ENABLED=true.");
+}
+if (result.data.LIVE_SETTLEMENT_ENABLED && (!result.data.TRADING_ENABLED || !result.data.LIVE_MARKET_DATA_ENABLED)) {
+  throw new Error("LIVE_SETTLEMENT_ENABLED requires TRADING_ENABLED and LIVE_MARKET_DATA_ENABLED=true.");
+}
+if (result.data.LIVE_FINANCIAL_EXECUTION_ENABLED && (!result.data.TRADING_ENABLED || !result.data.LIVE_SETTLEMENT_ENABLED)) {
+  throw new Error("LIVE_FINANCIAL_EXECUTION_ENABLED requires TRADING_ENABLED and LIVE_SETTLEMENT_ENABLED.");
 }
 
 export const env = {

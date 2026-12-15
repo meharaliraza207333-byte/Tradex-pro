@@ -19,10 +19,10 @@ const navItems = [
   { label: "Investments", href: "/investment", icon: CircleDollarSign },
   { label: "My Investments", href: "/investments", icon: ShieldCheck },
   { label: "Earnings", href: "/earnings", icon: TrendingUp },
-  { label: "Wallet", href: "/wallets", icon: WalletCards },
-  { label: "Deposits", href: "/deposit", icon: ArrowLeftRight },
-  { label: "Withdrawals", href: "/withdraw", icon: ArrowLeftRight },
-  { label: "Internal Transfer", href: "/transfer", icon: ArrowLeftRight },
+  { label: "Wallet", href: "/dashboard/wallet", icon: WalletCards },
+  { label: "Deposits", href: "/dashboard/deposit", icon: ArrowLeftRight },
+  { label: "Withdrawals", href: "/dashboard/withdraw", icon: ArrowLeftRight },
+  { label: "Internal Transfer", href: "/dashboard/wallet/transfer", icon: ArrowLeftRight },
   { label: "Referral & Team", href: "/referral", icon: User },
   { label: "Commission", href: "/commissions", icon: CircleDollarSign },
   { label: "Transaction History", href: "/transactions", icon: WalletCards },
@@ -64,6 +64,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   if (publicRoute) return <>{children}</>;
+  if (pathname.startsWith("/admin")) return <>{children}</>;
 
   const isActive = (href: string) => pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
 
@@ -128,7 +129,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link href="/markets" className="transition-colors hover:text-[var(--foreground)]">Markets</Link>
             <Link href="/trade" className="transition-colors hover:text-[var(--foreground)]">Trade</Link>
             <Link href="/investment" className="transition-colors hover:text-[var(--foreground)]">Investment</Link>
-            <Link href="/wallets" className="transition-colors hover:text-[var(--foreground)]">Wallet</Link>
+            <Link href="/dashboard/wallet" className="transition-colors hover:text-[var(--foreground)]">Wallet</Link>
           </nav>
           <div className="ml-auto flex items-center gap-1">
             <div className="relative">
@@ -185,7 +186,7 @@ function MobileBottomNav() {
     { label: "Home", href: "/dashboard", icon: LayoutDashboard },
     { label: "Markets", href: "/markets", icon: LineChart },
     { label: "Trade", href: "/trade", icon: TrendingUp },
-    { label: "Wallet", href: "/wallets", icon: WalletCards },
+    { label: "Wallet", href: "/dashboard/wallet", icon: WalletCards },
   ];
   return (
     <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-30 grid h-[68px] grid-cols-4 border-t border-[var(--border)] bg-[var(--surface)] px-2 lg:hidden">

@@ -31,18 +31,28 @@ TradeX Pro is a dark, exchange-style Next.js frontend with an Express/TypeScript
 
    If the frontend uses a non-default port, add its origin to `WEB_ORIGINS` in `server\.env`. In production, set `TRUST_PROXY` to the actual trusted reverse-proxy address/CIDR; do not trust arbitrary forwarded client IP headers.
 
-4. Generate the Prisma client. The initial migration is `server/prisma/migrations/202612140001_identity`. Apply it locally with `migrate dev`, and in production with `migrate deploy`:
+4. Generate the Prisma client. The Express application's active schema is managed by the ordered Prisma migrations in `server/prisma/migrations/`. Review and validate migrations before applying them:
 
    ```powershell
    npm run db:generate
    npm run db:migrate
    ```
 
-   Production:
+   Production, only after verifying the database host/project, migration status, backup, and a test-database rehearsal:
 
    ```powershell
    npm --prefix server run db:deploy
    ```
+
+   `supabase/migrations/` contains a separate legacy Supabase Auth schema based on `auth.users` and `public.profiles`. The active Express API instead uses Prisma tables such as `tradex_users`. Do not apply the legacy Supabase migration to the application's database as a substitute for Prisma migrations or run both migration systems blindly. Reconcile them only as part of an explicit identity/database migration plan.
+
+   To inspect a real configured database, first configure `DATABASE_URL` and `DIRECT_URL` in the untracked `server/.env` using connection strings for the confirmed Supabase project. Never use the publishable API key as a PostgreSQL credential. Then run `npm --prefix server exec -- prisma validate` and `npm --prefix server exec -- prisma migrate status`. `migrate status` and the health endpoint require an actual reachable database; placeholder URLs are only suitable for schema/client generation and type-checking.
+
+   Wallet/ledger integration tests must use a disposable database explicitly named with `test`, `testing`, or `ci`, never production. Configure `RUN_WALLET_INTEGRATION=true` and `WALLET_TEST_DATABASE_URL` only for that isolated database before running `npm run server:test`. Keep `WALLET_TRANSFERS_ENABLED=false` until those tests pass and the production migration has been reviewed and verified.
+
+   The additive admin RBAC schema is in `server/prisma/migrations/202612160001_admin_rbac/`. Do not deploy it to production until the target database and migration history are verified and the required financial test gate has been reviewed. It creates only the default `USER` assignment for existing/new accounts; it does not grant any admin role. After the migration is intentionally deployed, bootstrap the first Super Admin only from the server environment with `npm --prefix server run admin:bootstrap -- <intended-user-uuid>` and type the displayed full UUID at the confirmation prompt. The command is one-time and writes an audit record. Admin integration tests require a disposable `WALLET_TEST_DATABASE_URL` named `*_test`, `*_testing`, or `*_ci` and `RUN_RBAC_INTEGRATION=true`; they are skipped otherwise. Finance and wallet permissions remain ungranted.
+
+   USDT deposit/withdrawal tables are only an unapplied schema foundation in `server/prisma/migrations/202612160002_usdt_deposits_withdrawals/`; it inserts no network configuration. `DEPOSITS_ENABLED`, `WITHDRAWALS_ENABLED`, `BLOCKCHAIN_MONITORING_ENABLED`, and `WITHDRAWAL_BROADCAST_ENABLED` default to `false`. The current Express route scaffolds remain unavailable even if a flag is changed; there is no provider, network configuration, Finance Admin grant, or tested ledger integration. Do not enable these flags or apply the migration until the intended DB and financial test gates have been verified.
 
 5. Start the API and frontend in separate terminals:
 
@@ -54,7 +64,7 @@ TradeX Pro is a dark, exchange-style Next.js frontend with an Express/TypeScript
    npm run dev
    ```
 
-The frontend is available at `http://localhost:3000`; the API health endpoint is `http://localhost:4000/api/v1/health`. The Next.js API route proxy forwards browser requests to the Express service so auth cookies remain same-origin and HttpOnly.
+The frontend is available at `http://localhost:3000`; the API health endpoint is `http://localhost:4000/api/v1/health`. Health reports separate API, PostgreSQL, Prisma, migration, wallet-schema, and ledger-schema statuses. It returns HTTP 200 only when every check succeeds; otherwise it returns HTTP 503 with safe component-level diagnostics. The Next.js API route proxy forwards browser requests to the Express service so auth cookies remain same-origin and HttpOnly.
 In development, the existing clearly marked mock-data screens remain viewable without the API. Production routes fail closed and require an auth cookie when `API_INTERNAL_URL` is missing.
 
 ## API
@@ -73,10 +83,14 @@ Import the GitHub repository in Vercel and use the repository root as the projec
 
 Set these Project Environment Variables in Vercel (Production, and Preview if desired):
 
-- `API_INTERNAL_URL`: the Render backend origin, e.g. `https://tradex-pro-api.onrender.com` (origin only, no `/api/v1`).
-- `NEXT_PUBLIC_SITE_URL`: the canonical Vercel production origin, e.g. `https://tradex-pro.vercel.app`.
+- `API_INTERNAL_URL`: the actual Render backend origin (origin only, no `/api/v1`). Obtain it from the Render service; do not infer it from the service name.
+- `NEXT_PUBLIC_SITE_URL`: currently unused by the checked-out frontend/backend code. Email links are generated from Render `WEB_ORIGINS[0]`.
 
-`API_INTERNAL_URL` is server-side only. Do not prefix it with `NEXT_PUBLIC_`. The frontend `.env.local` is not deployed and must not be committed.
+`API_INTERNAL_URL` is server-side only. Do not prefix it with `NEXT_PUBLIC_`. It must be the Render service origin only, with no `/api/v1` path. The Next.js Route Handler appends `/api/v1/<requested-path>` and forwards same-origin `Cookie` and `Authorization` headers plus response `Set-Cookie` values. The frontend `.env.local` is not deployed and must not be committed.
+
+The current Express authentication implementation uses TradeX-issued `tx_access`/`tx_refresh` cookies and verifies TradeX access JWTs against its server-side signing secret, then checks the live session in PostgreSQL. Supabase is used as managed PostgreSQL; this checkout does not use Supabase Auth, Supabase SSR clients, Supabase Storage, or Supabase JWT validation. Do not send Supabase access tokens expecting these endpoints to accept them; changing auth providers requires an intentional backend migration and user identity mapping.
+
+Do not add `SUPABASE_SECRET_KEY` to Vercel for the current architecture; it is not used here. `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` are also unused by this app's current login flow. Configure only `DATABASE_URL` and `DIRECT_URL` on Render for its Supabase PostgreSQL connection.
 
 ### Render Express API
 
@@ -93,7 +107,7 @@ Set the following Render environment variables:
 
 - `DATABASE_URL`: Supabase PostgreSQL transaction pooler connection (runtime; usually port 6543 with `pgbouncer=true`).
 - `DIRECT_URL`: Supabase PostgreSQL session pooler connection used for migrations (usually port 5432).
-- `WEB_ORIGINS`: comma-separated exact browser origins, including the Vercel production origin and any assigned custom domain, for example `https://tradex-pro.vercel.app`.
+- `WEB_ORIGINS`: comma-separated exact browser origins. Include `https://tradex-pro-ebon.vercel.app` and any assigned custom domain.
 - `ACCESS_TOKEN_SECRET`, `REFRESH_TOKEN_SECRET`, `CSRF_SECRET`: three separate random secrets, each at least 32 characters.
 - `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASSWORD`, `EMAIL_FROM`: production SMTP settings. The API intentionally refuses production startup without SMTP configuration because registration and recovery rely on email delivery.
 - `NODE_ENV=production` and `TRUST_PROXY=1`.
