@@ -3,9 +3,10 @@ import { env } from "./config/env.js";
 import { prisma } from "./config/prisma.js";
 
 async function start() {
+  const port = env.PORT ?? env.API_PORT;
   await prisma.$connect();
-  app.listen(env.API_PORT, () => {
-    console.info(`TradeX Pro API listening on http://localhost:${env.API_PORT}`);
+  app.listen(port, "0.0.0.0", () => {
+    console.info(`TradeX Pro API listening on port ${port}`);
   });
 }
 
